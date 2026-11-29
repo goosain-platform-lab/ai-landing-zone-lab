@@ -29,3 +29,11 @@ policy_effect = "Audit"
 # existing_private_dns_zone_ids = {
 #   blob = "/subscriptions/<hub-sub>/resourceGroups/<rg>/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net"
 # }
+
+# Optional: private GitHub-hosted runners for deployments (needs GitHub Team or
+# Enterprise Cloud). The runner VNet sits in a region GitHub supports.
+# github_runner_network = {
+#   location           = "swedencentral"
+#   address_space      = "10.20.8.0/26"
+#   github_business_id = "123456789"
+# }

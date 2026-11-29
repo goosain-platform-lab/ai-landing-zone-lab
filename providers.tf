@@ -22,6 +22,8 @@ provider "azurerm" {
     "Microsoft.Sql",
     "Microsoft.Storage",
     "Microsoft.Web",
+    # Private GitHub-hosted runners (github_runner_network).
+    "GitHub.Network",
   ]
 
   features {
@@ -43,3 +45,6 @@ provider "azurerm" {
     }
   }
 }
+
+# Same credentials as azurerm. Used only for the GitHub runner network.
+provider "azapi" {}

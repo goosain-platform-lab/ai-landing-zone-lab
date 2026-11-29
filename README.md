@@ -16,7 +16,9 @@ The whole thing is **secretless**. Deployment uses OIDC, and every app reaches e
 - **Landing-zone layers:** governance (13 Azure Policy guardrails, including AKS and in-cluster Kubernetes rules, and a budget), connectivity (spoke VNet, NSGs, optional hub peering), private DNS (created here or reused from a hub) and management (central Log Analytics, Bastion, an Entra-joined jumpbox).
 - **Workload composition:** one module in this repo (RAG) and three external modules pinned by tag (speech real-time, speech batch and AKS).
 - **Secretless and private:** OIDC deployment, managed identities with least-privilege RBAC, 28 private endpoints, and public access off on every data service.
-- **CI quality gates:** `terraform validate` with both external modules pulled at their release tags, plus tflint and Checkov.
+- **Private deployment runners (optional):** `github_runner_network` builds a runner VNet in a region GitHub supports, peered to the spoke, with a NAT gateway for one fixed egress address and the `GitHub.Network/networkSettings` resource GitHub injects its runners through. Backends stay private and still deploy.
+- **CI quality gates:** `terraform validate` with both external modules pulled at their release tags, plus tflint.
+- **Security gate:** CodeQL (workflows), Trivy (configuration) and dependency review on every pull request: one that introduces a high or critical finding can't merge, and only `main` deploys.
 
 **Status:** validated in CI; not deployed, to avoid running costs.
 
@@ -66,6 +68,8 @@ All 13 are compliant by design, so you can switch `policy_effect` to `Deny` once
 | `rg-stt-lab-zan` | Real-time: `spch-stt-lab-zan`, `trsl-stt-lab-zan`, `app-stt-api-lab-zan`, `kv-stt-lab-zan`. Batch: `func-stt-batch-lab-zan`, `sbns-stt-batch-lab-zan`, `sql-stt-batch-lab-zan` |
 
 Storage accounts drop the hyphens (`stragdocslabzan`). Set `unique_suffix` if a global name is taken.
+
+With `github_runner_network` (in Sweden Central by default), `rg-ai-network-lab-zan` also holds `vnet-ai-runners-lab-sdc`, `snet-ai-runners-lab-sdc`, `nsg-ai-runners-lab-sdc`, `ng-ai-runners-lab-sdc`, `pip-ai-runners-lab-sdc` and `ghns-ai-runners-lab-sdc`.
 
 ## Default SKUs (production-grade)
 
@@ -153,6 +157,32 @@ The jumpbox shuts down at 19:00 every day (`jumpbox_auto_shutdown_time`). Its lo
 | `use_hub_gateway = true` | Routes on-premises traffic through the hub VPN/ExpressRoute gateway |
 | `existing_private_dns_zone_ids` | Uses the hub's zones instead of creating them here. The hub team links them to this spoke, usually through policy. |
 
+## Private deployment runners
+
+When backends have public network access off, GitHub's shared runners can't
+deploy to them. Set `github_runner_network` and GitHub-hosted runners run
+inside a VNet that can reach the private endpoints:
+
+```hcl
+github_runner_network = {
+  location           = "swedencentral"   # a region GitHub supports; not South Africa North
+  address_space      = "10.20.8.0/26"    # outside the spoke's range
+  github_business_id = "123456789"       # the org's databaseId
+}
+```
+
+| Piece | Why |
+|---|---|
+| Runner VNet in a supported region, peered both ways with the spoke | GitHub offers private networking in some regions only; the peering reaches the private endpoints |
+| Subnet delegated to `GitHub.Network/networkSettings` | GitHub injects each runner's network interface here |
+| NAT gateway with a static public IP | One fixed egress address to allowlist; no default outbound access |
+| Links from the private DNS zones to the runner VNet | Runners resolve `privatelink.*` names to the private endpoints. Zones reused from a hub are linked by the hub's owner |
+| `GitHub.Network/networkSettings` | Its GitHub ID (output `github_runner_network.github_id`) creates the org's network configuration |
+
+The org side is in the platform repository: `deployment_runners` creates the
+runner group, restricted to the approved deployment pipeline, and its runner.
+It needs GitHub Team or Enterprise Cloud.
+
 ## Cost
 
 These defaults bill continuously and are the main costs: **AI Search standard2**, **Service Bus Premium**, **Bastion Standard**, the **D4s_v5 jumpbox** (auto-shutdown helps), the **P1v3** plan, 28 **private endpoints** and the **AKS node pools**. Model tokens are pay-per-use. For short lab sessions:
@@ -168,5 +198,6 @@ platform-*.tf          landing zone (governance, network, DNS, management)
 workloads.tf           RAG + STT wired into the platform
 modules/rag/           RAG workload module
 scripts/               one-time Azure bootstrap (OIDC, roles, admin group)
-.github/workflows/     fmt, validate, tflint, Trivy (no Azure credentials needed)
+platform-runners.tf    optional private GitHub-hosted runner network
+.github/workflows/     ci (fmt, validate, tflint) and security (CodeQL, Trivy, dependency review); no Azure credentials needed
 ```

@@ -65,3 +65,14 @@ output "stt" {
     } : null
   } : null
 }
+
+output "github_runner_network" {
+  description = "The private runner network, or null: the GitHub ID to create the org's network configuration with, and the runners' fixed egress address."
+  value = var.github_runner_network == null ? null : {
+    github_id = try(azapi_resource.github_network_settings[0].output.tags.GitHubId, null)
+    vnet_id   = azurerm_virtual_network.runners[0].id
+    subnet_id = azurerm_subnet.runners[0].id
+    egress_ip = azurerm_public_ip.runners[0].ip_address
+    location  = var.github_runner_network.location
+  }
+}
