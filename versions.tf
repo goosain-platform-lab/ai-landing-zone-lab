@@ -10,6 +10,12 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.7"
     }
+    # GitHub.Network/networkSettings (private GitHub-hosted runners) has no
+    # azurerm resource yet.
+    azapi = {
+      source  = "azure/azapi"
+      version = "~> 2.5"
+    }
   }
 
   # HCP Terraform. Organization and workspace come from TF_CLOUD_ORGANIZATION

@@ -45,6 +45,35 @@ variable "hub_virtual_network_id" {
   default     = null
 }
 
+variable "github_runner_network" {
+  description = "Private GitHub-hosted runners for deployments: a runner VNet, peered to the spoke, with a subnet GitHub injects its runners into. location must be a region GitHub supports for Azure private networking (South Africa North is not one); github_business_id is the GitHub org's databaseId (gh api graphql -f query='{ organization(login: \"<org>\") { databaseId } }'). Null builds nothing. Needs GitHub Team or Enterprise Cloud on the org."
+  type = object({
+    location           = optional(string, "swedencentral")
+    address_space      = optional(string, "10.20.8.0/26")
+    github_business_id = string
+  })
+  default = null
+
+  validation {
+    condition     = var.github_runner_network == null || can(regex("^[0-9]+$", var.github_runner_network.github_business_id))
+    error_message = "github_runner_network.github_business_id is the org's numeric databaseId, not its name."
+  }
+
+  validation {
+    condition = var.github_runner_network == null || contains([
+      "australiaeast", "centralus", "eastus", "eastus2", "francecentral", "germanywestcentral", "japaneast",
+      "northcentralus", "northeurope", "norwayeast", "southcentralus", "southeastasia", "swedencentral",
+      "switzerlandnorth", "uksouth", "ukwest", "westeurope", "westus2", "westus3",
+    ], try(var.github_runner_network.location, ""))
+    error_message = "github_runner_network.location must be a region GitHub supports for Azure private networking (for example swedencentral or westeurope). South Africa North is not one, so the runner VNet sits in a supported region and peers back to the spoke."
+  }
+
+  validation {
+    condition     = var.github_runner_network == null || can(cidrsubnet(try(var.github_runner_network.address_space, ""), 0, 0))
+    error_message = "github_runner_network.address_space must be a CIDR range, e.g. 10.20.8.0/26, outside the spoke's address_space."
+  }
+}
+
 variable "use_hub_gateway" {
   description = "Use the hub's VPN/ExpressRoute gateway for on-premises routes."
   type        = bool
